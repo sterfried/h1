@@ -19,6 +19,15 @@ case "${board:-fm1}" in
 esac
 echo "simulator: $sim"
 "$sim" tests/basic.txt "$out"
+# the SMK-37: all 37 keys, the five below F3 and the five above G5 too (each one's note-on out over USB MIDI)
+if [ "${board:-fm1}" = smk37 ]; then
+    "$sim" tests/smk37.txt "$out"
+    # (the pads: C3 at 110 and G#3 at 64, their hits' velocities)
+    for n in "90 30" "90 34" "90 50" "90 54" "90 35" "90 30 6E" "90 38 40"; do
+        grep -q ": $n " "$out/midi_out.txt" || { echo "FAIL smk37: no note-on $n in midi_out.txt"; exit 1; }
+    done
+    echo "smk37: C3, E3, G#5, C6 and F3 play; the pads, KNOB BANK, the faders and FADER BANK"
+fi
 # USB host: OCT- and OCT+ held, a keyboard plugged in and played, unplugged, and back to the computer
 "$sim" tests/usbhost.txt "$out"
 # the loop kept through a power-off while it plays (#39), and one cut off in the middle of its save

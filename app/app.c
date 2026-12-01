@@ -97,7 +97,22 @@ static volatile uint32_t pf_blocks, pf_audio, pf_audio_max, pf_block_us = 5805u;
 static uint8_t pf_ask;
 
 /* ---- the panel ------------------------------------------------------------------------------ */
-static uint32_t keys_was, btn_was;
+#if PLAT_SMK37
+/* the SMK-37's 37 keys, C3 .. C6 (plat_keys37: bit 0 = C3): h1's key k - 5, so F3 is key 0 as on the FM-1 and the
+ * five below and five above play too (core/h1.h H1_KEY_LO, H1_KEY_HI) */
+#define KEYS_N NKEYS37
+#define KEYS_FIRST (-5)
+#define KEYS_READ() plat_keys37()
+typedef uint64_t keys_t;
+#else
+#define KEYS_N NKEYS
+#define KEYS_FIRST 0
+#define KEYS_READ() plat_keys()
+typedef uint32_t keys_t;
+#endif
+typedef char keys_in_the_core[KEYS_FIRST >= H1_KEY_LO && KEYS_FIRST + KEYS_N <= H1_KEY_HI ? 1 : -1];
+static keys_t keys_was;
+static uint32_t btn_was;
 
 /* MIDI in (USB and the TRS jack): read here, in the main loop, because the core's event queue has one
  * writer and the panel is it */
@@ -147,12 +162,96 @@ static void usb_news(void)
         h1_midi(0xB0, 123, 0);
 }
 
+#if PLAT_SMK37
+/* The SMK-37's own controls (fm1-base plat.h, PLAT_SMK37), past the FM-1's:
+ *   pads        16 notes from C3 (+ OCTAVE and TRANSPOSE), chromatic, at each hit's velocity: the bottom row
+ *               C..G left to right, the top row G#..D# (a drum kit's octave on the drum instruments, and four more)
+ *   faders      1..3 the volume of three loop layers (FADER BANK: layers 1-3, 4-6, ... 16), 4 the instrument in hand
+ *   KNOB BANK   K1..K4 on the home screen: the instrument's four live knobs, or the FX page's four (its LED lit)
+ *   FADER BANK  faders 1..3 to the next three layers (its LED lit off the first three)
+ * A fader acts once it moves (by two steps, or to an end), so a fader left anywhere changes nothing at power-on
+ * or when its bank changes. The pads' lights: dim, the two Cs brighter, a held pad white. */
+#define PAD_NOTE(p) ((p) >= 8u ? (int)(p) - 8 : (int)(p) + 8)   /* plat.h: pads 0..7 the top row, 8..15 the bottom */
+#define FADER_SETTLE_MS 800u                     /* the analog scan's first readings come in before this */
+#define PAD_DIM 0x000C10u
+#define PAD_ROOT 0x00303Cu
+#define PAD_HELD 0xFFFFFFu
+static uint32_t pads_was, pad_rgb_was[NPADS];
+static int fader_was[4] = {-1, -1, -1, -1}, fbank_was;
+
+static void smk_input(uint32_t btn, uint32_t btn_was_)
+{
+    uint32_t on = btn & ~btn_was_, pads = plat_pads(), hit = plat_pads_pressed(), p;
+    int i, told = 0;                             /* a bank or a layer's volume: its toast to the reader too */
+    if (on >> B_KBANK & 1u) {
+        h1_knob_bank();
+        told = 1;
+    }
+    if (on >> B_FBANK & 1u) {
+        h1_fader_bank();
+        told = 1;
+    }
+    for (p = 0; p < NPADS; p++) {                /* (a hit and its release between two frames still sounds) */
+        int was = (int)(pads_was >> p & 1u), held = (int)(pads >> p & 1u), struck = (int)(hit >> p & 1u);
+        if (struck && was) {
+            h1_pad(PAD_NOTE(p), 0, 0);
+            was = 0;
+        }
+        if (!was && (held || struck))
+            h1_pad(PAD_NOTE(p), 1, plat_pad_vel((int)p));
+        if (!held && (was || struck))
+            h1_pad(PAD_NOTE(p), 0, 0);
+    }
+    pads_was = pads;
+    if (h1_banks() >> 1 != fbank_was) {          /* a new fader bank: the faders take it from where they stand */
+        fbank_was = h1_banks() >> 1;
+        for (i = 0; i < 3; i++)
+            fader_was[i] = -1;
+    }
+    for (i = 0; i < 4 && plat_ms() >= FADER_SETTLE_MS; i++) {
+        int v = plat_fader(i), d = v - fader_was[i];
+        if (fader_was[i] < 0)
+            fader_was[i] = v;
+        else if (d >= 2 || d <= -2 || (d && (v == 0 || v == 127))) {
+            fader_was[i] = v;
+            h1_fader(i, v);
+            told |= i < 3;                       /* (fader 4 is the instrument's volume: the ring, as EDIT + SELECT) */
+        }
+    }
+    if (told && ann_on())
+        ann_say(h1_toast_now(), 0, ANN_NOW);
+}
+
+static void smk_lights(void)
+{
+    uint32_t p;
+    for (p = 0; p < NPADS; p++) {
+        int n = PAD_NOTE(p);
+        uint32_t rgb = pads_was >> p & 1u ? PAD_HELD : n % 12 == 0 ? PAD_ROOT : PAD_DIM;
+        if (rgb != pad_rgb_was[p]) {             /* (a frame goes out only when a colour changed) */
+            pad_rgb_was[p] = rgb;
+            plat_pad_rgb((int)p, rgb);
+        }
+    }
+}
+static uint32_t smk_button_leds(void)
+{
+    int b = h1_banks();
+    return (b & 1 ? 1u << B_KBANK : 0u) | (b >> 1 ? 1u << B_FBANK : 0u);
+}
+#else
+static void smk_input(uint32_t btn, uint32_t btn_was_) { (void)btn; (void)btn_was_; }
+static void smk_lights(void) {}
+static uint32_t smk_button_leds(void) { return 0; }
+#endif
+
 static void input(void)
 {
-    uint32_t keys = plat_keys(), btn = plat_buttons(), k;
-    for (k = 0; k < NKEYS; k++)
+    keys_t keys = KEYS_READ();
+    uint32_t btn = plat_buttons(), k;
+    for (k = 0; k < KEYS_N; k++)
         if ((keys ^ keys_was) >> k & 1u)
-            h1_key((int)k, (int)(keys >> k & 1u));
+            h1_key((int)k + KEYS_FIRST, (int)(keys >> k & 1u));
     for (k = 0; k < NB; k++)
         if ((btn ^ btn_was) >> k & 1u)
             h1_button((int)k, (int)(btn >> k & 1u));       /* B_* and H1_BTN_* are the same order */
@@ -161,6 +260,7 @@ static void input(void)
         if (d)
             h1_encoder((int)k, (int)d);
     }
+    smk_input(btn, btn_was);
     keys_was = keys;
     btn_was = btn;
     midi_in();
@@ -679,7 +779,8 @@ void app_frame(void)
     if (US(t1 - t0) > pf.draw_max) pf.draw_max = US(t1 - t0);
     if (US(t2 - t1) > pf.send_max) pf.send_max = US(t2 - t1);
     plat_glow(1);
-    plat_leds(h1_button_leds(), h1_key_leds());
+    plat_leds(h1_button_leds() | smk_button_leds(), h1_key_leds());
+    smk_lights();
     speak();
     /* the state's save erases flash, which stalls the sound for a moment: only when nothing is sounding. The
      * loop goes into its ring a page a frame, playing or not (ring_step). */
@@ -876,6 +977,7 @@ static void say_perf(void)
 static void speak(void)
 {
     static int inst_was = -1, algo_was = -1, page_was = -1, lay_was = -1, val_was[H1_NENC];
+    static int kbank_was;                                   /* (KNOB BANK: the four changed with it, not said) */
     char t[96], *d, *end = t + sizeof t - 1;
     int inst = h1_instrument(), algo = h1_algorithm(), page = h1_page(), lay = h1_layers(), k, quiet = 0;
     if (ann_on()) {
@@ -901,6 +1003,8 @@ static void speak(void)
             ann_say(t, 0, quiet ? 0 : ANN_NOW);
             quiet = 1;
         }
+        if ((h1_banks() & 1) != kbank_was)
+            quiet = 1;
         for (k = 0; k < H1_NENC; k++) {
             const char *name = 0, *text = 0;
             int v = h1_control(k, 0, 0, &name, &text);
@@ -917,6 +1021,7 @@ static void speak(void)
     algo_was = algo;
     page_was = page;
     lay_was = lay;
+    kbank_was = h1_banks() & 1;
     if (pf_ask) {
         pf_ask = 0;
         if (ann_on())

@@ -195,8 +195,20 @@ static void poke(int with_sound)
             h1_midi(0xB0, 123, 0);
         else
             h1_midi(below(3) ? 0x90 : 0x80, (uint8_t)nt, (uint8_t)below(128));
-    } else if (r < 90) {                                     /* a slider in the simulator, any value */
+    } else if (r < 88) {                                     /* a slider in the simulator, any value */
         h1_control_set(below(H1_NENC), below(600) - 200);
+    } else if (r < 90) {                                     /* a bigger panel (the SMK-37): any of its 37 keys and */
+        int w = below(5);                                    /* past them, a pad, a fader, a bank, in range and out */
+        if (w == 0)
+            h1_key(H1_KEY_LO - 2 + below(H1_KEY_HI - H1_KEY_LO + 4), below(2));
+        else if (w == 1)
+            h1_pad(below(H1_NPADS + 4) - 2, below(2), below(300) - 100);
+        else if (w == 2)
+            h1_fader(below(6) - 1, below(400) - 100);
+        else if (w == 3)
+            h1_knob_bank();
+        else
+            h1_fader_bank();
     } else if (r < 93) {                                     /* everything let go */
         for (k = 0; k < H1_NKEYS; k++)
             if (keys_down >> k & 1u) h1_key(k, 0);

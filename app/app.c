@@ -635,6 +635,9 @@ void app_init(void)
     uint32_t size;
     int n;
     h1_init(44100);
+#if PLAT_SMK37
+    h1_panel_keys(KEYS_FIRST, KEYS_FIRST + KEYS_N - 1);    /* C3..C6: KOI's pond spans them */
+#endif
     h1_while_drawing(send_some);
     h1_midi_out(midi_send);
     h1_usb_host_fn(usb_host);

@@ -122,6 +122,7 @@ static int kbank;                                /* 1: on the home screen, K1..K
 static int fbank;                                /* faders 1..3 are layers 3 * fbank + 1 .. + 3 */
 static f32 fx_touch[4] = {9.0f, 9.0f, 9.0f, 9.0f};   /* the FX strip's, as knob_touch */
 static uint8_t pad_note[H1_NPADS], pad_down[H1_NPADS];
+static int8_t panel_lo = 0, panel_hi = H1_NKEYS - 1;   /* h1_panel_keys: the keys the panel has (the FM-1's 27) */
 static int active_col = 0;
 static f32 col_v[4], col_vv[4];                  /* the gauges, eased */
 static char toast_s[24];
@@ -1263,6 +1264,14 @@ SMALL int h1_pad_tiles(uint32_t *lit)
     return n;
 }
 
+SMALL void h1_panel_keys(int lo, int hi)
+{
+    lo = iclamp(lo, H1_KEY_LO, H1_KEY_HI - 1);
+    hi = iclamp(hi, lo, H1_KEY_HI - 1);
+    panel_lo = (int8_t)lo;
+    panel_hi = (int8_t)hi;
+}
+
 SMALL void h1_page_step(int d)                  /* < and >: the pages in SELECT's order, round; from HOME the first or the last */
 {
     if (!d)
@@ -1674,6 +1683,8 @@ void ui_frame(uint32_t now_ms)
     }
     vis.t = tsec;
     vis.dt = dt;
+    vis.key_lo = (f32)(53 + panel_lo);
+    vis.key_hi = (f32)(53 + panel_hi);
     vis.rng = &vrng;
     vis.algo = st.ip[st.inst].algo;
     vis.algo_t = sat(vis.algo_t + dt / 0.4f);

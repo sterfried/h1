@@ -33,6 +33,8 @@ void h1_pad(int pad, int down, int vel);         /* pad 0..15 in reading order (
 int h1_pad_tiles(uint32_t *lit);                 /* the pads as tiles (steps, layers): how many are in use, 0 when
                                                   * they are notes; lit: bit t, as the white keys show them */
 void h1_page_step(int d);                        /* < and >: the previous or next settings page */
+void h1_panel_keys(int lo, int hi);              /* the panel's keys, as h1_key numbers them (the FM-1's 0..26 unless
+                                                  * told: the SMK-37's -5..31): pictures laid out by the keyboard span it */
 void h1_fader(int fader, int value);             /* 0..127: faders 0..2 the volume of layers 3 * bank + 1 .. + 3,
                                                   * fader 3 the instrument in hand's */
 void h1_knob_bank(void);                         /* K1..K4 on the home screen: the live knobs <-> the FX page */

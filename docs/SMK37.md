@@ -61,6 +61,9 @@ The FM-1's controls, on the SMK-37 (fm1-base `include/plat.h`, `PLAT_SMK37`). Ev
 | OCT - / + | OCTAVE - / + |
 | the 27 keys (F3-G5) | all 37 keys, C3-C6: F3 plays what the FM-1's lowest key plays, the five below and the five above go on from it |
 
+The pictures answer to the notes played, so the ten outer keys draw too (TWANG's eight strings, BARD's staff); KOI's
+pond spans the SMK's keyboard, C3 to C6, where on the FM-1 it spans F3 to G5.
+
 ### The SMK-37's own controls
 
 | Control | What it does |

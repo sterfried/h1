@@ -1224,12 +1224,67 @@ SMALL void h1_pedal(int down)
     eng_mout3(0xB0u, 64u, down ? 127u : 0u);
 }
 
+/* The pads, in reading order (0..7 the top row, 8..15 the bottom), are the FM-1's 16 white keys as tiles wherever
+ * h1 uses them so: the layer view's layers while PLAY is held, and in STEP mode the pattern's steps (as the white keys
+ * show it: one a pad up to 16 steps, two up to 32, four up to 64). A pad there moves the step cursor to its step,
+ * turning step writing on: the keys then write it, EDIT leaves it a rest, as at any cursor. Elsewhere (LOOP mode) a
+ * pad plays a note: C3 + its place (the bottom row C..G, the top G#..D#, a drum kit's octave), at its velocity. */
+static APART void pad_step(int t)
+{
+    int n = seq.nsteps, per = (n + 15) / 16, s = t * per;
+    if (n <= 0 || s >= n)                        /* (a pattern shorter than 16 steps: the pads past it are not steps) */
+        return;
+    if (!seq.write) {
+        eng_post(EV_REC, 0);                     /* (step writing on: REC's own toggle in STEP mode) */
+        seq.write = 1;                           /* (until the engine says so itself) */
+    }
+    eng_post(EV_STEP_MOVE, s - seq.cursor + 128);   /* (there, and heard, as SELECT moves it) */
+    seq.cursor = s;
+}
+
+SMALL int h1_pad_tiles(uint32_t *lit)
+{
+    uint32_t m = 0;
+    int t, n = H1_NPADS;
+    if (lv_play) {
+        if (layview_on())
+            m = layview_leds();
+    } else if (st.seq[0] == SEQ_STEP) {
+        if (!eng_seq_leds(&m, 1, fractf(tsec * 2.2f) < 0.6f))
+            m = 0;
+        t = (seq.nsteps + 15) / 16;              /* steps a pad */
+        n = t ? imin(H1_NPADS, (seq.nsteps + t - 1) / t) : 0;
+    } else
+        return 0;
+    *lit = 0;
+    for (t = 0; t < H1_NPADS; t++)
+        if (m >> WHITE_KEY[t] & 1u)
+            *lit |= 1u << t;
+    return n;
+}
+
+SMALL void h1_page_step(int d)                  /* < and >: the pages in SELECT's order, round; from HOME the first or the last */
+{
+    if (!d)
+        return;
+    goto_page(page == PG_HOME ? (d > 0 ? 1 : NPAGE - 1) : page + (d > 0 ? 1 : -1));
+}
+
 SMALL void h1_pad(int pad, int down, int vel)
 {
     if (pad < 0 || pad >= H1_NPADS)
         return;
+    if (lv_play) {                               /* the layer view: the pad is its white key */
+        h1_key(WHITE_KEY[pad], down);
+        return;
+    }
+    if (st.seq[0] == SEQ_STEP) {
+        if (down)
+            pad_step(pad);
+        return;
+    }
     if (down) {
-        int note = iclamp(48 + pad + 12 * st.octave + opt[OPT_TRANS] - TRANS_MID, 0, 127);
+        int note = iclamp(48 + (pad >= 8 ? pad - 8 : pad + 8) + 12 * st.octave + opt[OPT_TRANS] - TRANS_MID, 0, 127);
         if (pad_down[pad])
             eng_post(EV_NOTE_OFF, pad_note[pad]);     /* (struck again before it was let go: once more) */
         pad_down[pad] = 1;

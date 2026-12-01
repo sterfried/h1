@@ -65,7 +65,10 @@ The FM-1's controls, on the SMK-37 (fm1-base `include/plat.h`, `PLAT_SMK37`). Ev
 
 | Control | What it does |
 |---|---|
-| Pads | 16 notes from C3 (moved by OCTAVE and TRANSPOSE), chromatic and not snapped to the scale, at the velocity you hit them: the bottom row C to G left to right, the top row G# to D#. On BONK, TILT and PLUNK that is a drum on every pad. They record into the loop like the keys. Their lights: dim, the two C pads brighter, a held pad white |
+| Pads in STEP mode | The FM-1's 16 white keys as steps, in reading order (1-8 the top row, 9-16 the bottom): lit in the instrument's colour where the pattern has notes, as the white keys show it (one step a pad up to 16 steps, two up to 32, four up to 64). A pad moves the step cursor to its step and turns step writing on, and you hear what is there: then the keys write it and PARA (EDIT) leaves a rest, as at any cursor. Pads past a shorter pattern stay dark |
+| Pads in the layer view | Hold SEQ PLAY: the pads are the layers, as the white keys are (tap to mute, hold to solo, hold one and turn K6 for its volume), lit while heard |
+| Pads in LOOP mode | 16 notes from C3 (moved by OCTAVE and TRANSPOSE), chromatic and not snapped to the scale, at the velocity you hit them: the bottom row C to G left to right, the top row G# to D#. On BONK, TILT and PLUNK that is a drum on every pad. They record into the loop like the keys. Their lights: dim, the two C pads brighter |
+| < and > | The previous and next settings page, in SELECT's order (from HOME, the first or the last) |
 | KNOB BANK | K1-K4 on the home screen: the instrument's four live knobs, or the FX page's four (ECHO, TIME, SPACE, TONE), shown in the same strip at the top. Its LED is lit on FX. Settings pages are unchanged: K1-K4 turn that page's columns either way |
 | Faders 1-3 | The volume of three loop layers, numbered as in the layer view (hold SEQ PLAY): 1-3 at first. The same volume as holding a layer's key and turning SELECT |
 | Fader 4 | The volume of the instrument in hand, as holding PARA (EDIT) and turning K5 (MASTER) |
@@ -85,7 +88,7 @@ pedal go out over USB MIDI (pitch bend, CC 1, CC 64) as the knobs' CC 20-23 do, 
 - **No key LEDs.** The SMK has none, so the step pattern and the scale are not shown on the keys.
 - **The keys play at a fixed velocity** (PLAY's KEY VEL), as on the FM-1, though the SMK's keys sense it. The
   pads use theirs.
-- **Not used yet:** pad pressure, < and >.
+- **Not used yet:** pad pressure.
 - **The panel** gets fm1-base's bare setup, not the FM-1's M-VAVE register values (`app.c`), as the board layer
   was checked with. SETUP's SCREEN still changes its clock.
 - **Storage:** the settings are at the SMK's settings pair (`PLAT_GLOB`, 0xEB000) instead of the FM-1's 0xFC000

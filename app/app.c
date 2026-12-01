@@ -164,22 +164,26 @@ static void usb_news(void)
 
 #if PLAT_SMK37
 /* The SMK-37's own controls (fm1-base plat.h, PLAT_SMK37), past the FM-1's:
- *   pads        16 notes from C3 (+ OCTAVE and TRANSPOSE), chromatic, at each hit's velocity: the bottom row
- *               C..G left to right, the top row G#..D# (a drum kit's octave on the drum instruments, and four more)
+ *   pads        the FM-1's 16 white keys as tiles, in reading order: in STEP mode the pattern's steps (a pad moves
+ *               the step cursor there, writing on), in the layer view (PLAY held) the layers; in LOOP mode 16 notes
+ *               from C3 at each hit's velocity, the bottom row C..G, the top G#..D# (core/ui.c h1_pad)
  *   faders      1..3 the volume of three loop layers (FADER BANK: layers 1-3, 4-6, ... 16), 4 the instrument in hand
  *   KNOB BANK   K1..K4 on the home screen: the instrument's four live knobs, or the FX page's four (its LED lit)
  *   FADER BANK  faders 1..3 to the next three layers (its LED lit off the first three)
+ *   < and >     the previous and the next settings page
  *   wheels      pitch bend (MIDI's BEND range, 2 when OFF) and vibrato, as over MIDI; the pedal sustains
  *               (fm1-base reads the pedal's rest at power-on: plug it in first). All three go out over USB MIDI
  * A fader acts once it moves (by two steps, or to an end), so a fader left anywhere changes nothing at power-on
- * or when its bank changes. The pads' lights: dim, the two Cs brighter, a held pad white. */
-#define PAD_NOTE(p) ((p) >= 8u ? (int)(p) - 8 : (int)(p) + 8)   /* plat.h: pads 0..7 the top row, 8..15 the bottom */
+ * or when its bank changes. The pads' lights: as tiles, the pattern (or the layers) in the instrument's ink as the
+ * white keys show it, the pads in use dim, the rest dark; as notes, dim with the two Cs brighter; a held pad white.
+ * plat.h's pad numbers are already in reading order (0..7 the top row, 8..15 the bottom). */
 #define FADER_SETTLE_MS 800u                     /* the analog scan's first readings come in before this */
 #define BEND_DEAD 256                            /* of 8192: the pitch wheel's rest, a little either side */
 #define BEND_STEP 32                             /* a move smaller than this is noise (out of 8192) */
 #define PAD_DIM 0x000C10u
 #define PAD_ROOT 0x00303Cu
 #define PAD_HELD 0xFFFFFFu
+#define PAD_TILE 0x060606u                       /* a step pad with nothing on it */
 static uint32_t pads_was, pad_rgb_was[NPADS];
 static int fader_was[4] = {-1, -1, -1, -1}, fbank_was, bend_was, mod_was = -1, pedal_was;
 
@@ -195,16 +199,20 @@ static void smk_input(uint32_t btn, uint32_t btn_was_)
         h1_fader_bank();
         told = 1;
     }
+    if (on >> B_LEFT & 1u)
+        h1_page_step(-1);
+    if (on >> B_RIGHT & 1u)
+        h1_page_step(1);
     for (p = 0; p < NPADS; p++) {                /* (a hit and its release between two frames still sounds) */
         int was = (int)(pads_was >> p & 1u), held = (int)(pads >> p & 1u), struck = (int)(hit >> p & 1u);
         if (struck && was) {
-            h1_pad(PAD_NOTE(p), 0, 0);
+            h1_pad((int)p, 0, 0);
             was = 0;
         }
         if (!was && (held || struck))
-            h1_pad(PAD_NOTE(p), 1, plat_pad_vel((int)p));
+            h1_pad((int)p, 1, plat_pad_vel((int)p));
         if (!held && (was || struck))
-            h1_pad(PAD_NOTE(p), 0, 0);
+            h1_pad((int)p, 0, 0);
     }
     pads_was = pads;
     if (h1_banks() >> 1 != fbank_was) {          /* a new fader bank: the faders take it from where they stand */
@@ -248,12 +256,20 @@ static void smk_input(uint32_t btn, uint32_t btn_was_)
         ann_say(h1_toast_now(), 0, ANN_NOW);
 }
 
+static uint32_t ink_rgb(void)                    /* the instrument's ink, full (h1's palette is RGB565) */
+{
+    uint32_t c = h1_palette()[255];
+    return (c >> 11 & 31u) * 255u / 31u << 16 | (c >> 5 & 63u) * 255u / 63u << 8 | (c & 31u) * 255u / 31u;
+}
+
 static void smk_lights(void)
 {
-    uint32_t p;
+    uint32_t p, lit = 0, ink = ink_rgb();
+    int tiles = h1_pad_tiles(&lit);
     for (p = 0; p < NPADS; p++) {
-        int n = PAD_NOTE(p);
-        uint32_t rgb = pads_was >> p & 1u ? PAD_HELD : n % 12 == 0 ? PAD_ROOT : PAD_DIM;
+        uint32_t rgb = pads_was >> p & 1u ? PAD_HELD
+                     : tiles ? (lit >> p & 1u ? ink : (int)p < tiles ? PAD_TILE : 0u)
+                     : (p >= 8u ? p - 8u : p + 8u) % 12u == 0u ? PAD_ROOT : PAD_DIM;   /* (C3 bottom left, C4 top) */
         if (rgb != pad_rgb_was[p]) {             /* (a frame goes out only when a colour changed) */
             pad_rgb_was[p] = rgb;
             plat_pad_rgb((int)p, rgb);

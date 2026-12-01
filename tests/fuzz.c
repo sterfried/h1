@@ -200,7 +200,18 @@ static void poke(int with_sound)
     } else if (r < 88) {                                     /* a slider in the simulator, any value */
         h1_control_set(below(H1_NENC), below(600) - 200);
     } else if (r < 90) {                                     /* a bigger panel (the SMK-37): any of its 37 keys and */
-        int w = below(8);                                    /* past them, a pad, a fader, a bank, a wheel, the pedal, */
+        int w = below(10);                                   /* past them, a pad, a fader, a bank, a wheel, the pedal, */
+        if (w == 8) {                                        /* < and >, the pads' tiles asked */
+            h1_page_step(below(5) - 2);
+            return;
+        }
+        if (w == 9) {
+            uint32_t lit = 0;
+            int n = h1_pad_tiles(&lit);
+            if (n < 0 || n > H1_NPADS || lit >> H1_NPADS)
+                die("the pads' tiles out of range", n, (int)lit, 0, 0);
+            return;
+        }
         if (w == 5) {                                        /* in range and out */
             h1_bend(below(20000) - 10000);
             return;

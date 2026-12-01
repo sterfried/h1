@@ -94,3 +94,51 @@ wait 200
 expect peak_db_min -48
 pedal up
 wait 200
+# the pads as tiles. The layer view (PLAY held): a pad is its white key, layer 1 on the first pad, lit while it is
+# heard; a tap mutes it (dark), another lets it be heard again
+press PLAY
+wait 400
+padleds
+pad 0 down 100
+wait 60
+pad 0 up
+wait 200
+padleds
+pad 0 down 100
+wait 60
+pad 0 up
+wait 200
+release PLAY
+wait 300
+# STEP mode (SEQ held): a pad is a step (two a pad, the pattern being 32): the third pad moves the cursor to step 5,
+# writing on, and a key writes it; the pad lights in the instrument's ink
+press SEQ
+wait 900
+release SEQ
+wait 300
+pad 2 down 100
+wait 60
+pad 2 up
+wait 300
+said STEP 5
+key37 12 down 100
+wait 100
+key37 12 up
+wait 300
+said STEP 6
+# (writing off: the cursor's pad blinks while it is on)
+tap REC
+wait 200
+padleds
+# < and >: the settings pages, in SELECT's order
+tap RIGHT
+wait 200
+said PAGE. ECHO
+tap RIGHT
+wait 200
+said PAGE. ROOT
+tap LEFT
+wait 200
+said PAGE. ECHO
+tap HOME
+wait 200

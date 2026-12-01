@@ -27,8 +27,12 @@ void h1_init(uint32_t sample_rate);
 /* main loop side */
 void h1_key(int key, int down);                  /* key 0 = F3, H1_KEY_LO .. H1_KEY_HI - 1 */
 /* a bigger panel's extras (the SMK-37; the FM-1 never calls them) */
-void h1_pad(int pad, int down, int vel);         /* pad 0..15 by note: C3 + pad (+ the octave and TRANSPOSE),
-                                                  * chromatic, at the pad's velocity 1..127 */
+void h1_pad(int pad, int down, int vel);         /* pad 0..15 in reading order (0..7 the top row): the layer view's
+                                                  * tiles while PLAY is held, the steps in STEP mode, else a note
+                                                  * from C3 (the bottom row C..G, the top G#..D#) at vel 1..127 */
+int h1_pad_tiles(uint32_t *lit);                 /* the pads as tiles (steps, layers): how many are in use, 0 when
+                                                  * they are notes; lit: bit t, as the white keys show them */
+void h1_page_step(int d);                        /* < and >: the previous or next settings page */
 void h1_fader(int fader, int value);             /* 0..127: faders 0..2 the volume of layers 3 * bank + 1 .. + 3,
                                                   * fader 3 the instrument in hand's */
 void h1_knob_bank(void);                         /* K1..K4 on the home screen: the live knobs <-> the FX page */

@@ -126,7 +126,9 @@ That is what the backup is for.
 
 ## Compatibility
 
-- **M-VAVE FM-1 only.** Not the SMK-37.
+- **M-VAVE FM-1.** The **SMK-37 Elite** has its own build (`FM1B_BOARD=smk37 FM1B_MODEL=elite ./build.sh`), with
+  the FM-1's controls on its buttons and encoders and its pads, faders and all 37 keys: see
+  [docs/SMK37.md](docs/SMK37.md).
 - **Both flash chips.** h1 saves and updates on the original Puya P25Q80 (JEDEC ID `0x856014`)
   and on the UC25HQ80 (`0xB36014`) fitted to units sold since autumn 2026.
 - USB audio out (the mix and four stems) and USB MIDI in and out, or USB host for a keyboard. MIDI in over the TRS jack too. No MIDI out over TRS, and

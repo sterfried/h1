@@ -35,6 +35,8 @@ jobs:
         run: tools/build_host.sh
       - name: The device app in fm1-base's host simulator
         run: sh tests/run_tests.sh
+      - name: The device app on the simulated SMK-37 Elite (docs/SMK37.md)
+        run: FM1B_BOARD=smk37 FM1B_MODEL=elite sh tests/run_tests.sh
       # any saved state and any panel input, with the compiler's address and undefined-behaviour checkers on
       - name: The crash hunt (tests/fuzz.c)
         run: sh tests/run_fuzz.sh 8
@@ -90,6 +92,18 @@ jobs:
             app/build/h1.dis
             app/build/h1.sym
             app/build/firmware.json
+          if-no-files-found: error
+      # The SMK-37 Elite's build of the same app (docs/SMK37.md): its own package and identity, a development build
+      - name: Build the firmware for the SMK-37 Elite
+        run: |
+          FM1B_BOARD=smk37 FM1B_MODEL=elite ./build.sh
+          sha256sum app/build/h1-smk37-elite.fwsc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: h1-dev-build-smk37-elite
+          path: |
+            app/build/h1-smk37-elite.fwsc
+            app/build/firmware-smk37-elite.json
           if-no-files-found: error
       # The next release, built as it will be (identity FM-1_481XXYYZZ, from the newest heading of CHANGELOG.md)
       # with "-test" on its name, to try on an FM-1 before the tag. Not attested and not a release: The Firmware

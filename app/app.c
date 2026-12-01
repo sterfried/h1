@@ -258,7 +258,8 @@ static void midi_send(uint8_t status, uint8_t d1, uint8_t d2)
 #define RING_PAGE 256u
 #define RING_FULL RING_SLOT_BYTES        /* (a slot's fill: no more records go in until it is erased) */
 typedef char loop_fits_a_slot[H1_LOOP_MAX + H1_SONG_MAX <= RING_SLOT_BYTES - RING_BODY ? 1 : -1];
-typedef char ring_in_the_data_area[RING_BASE >= PLAT_DATA_LO ? 1 : -1];
+typedef char ring_in_the_data_area[RING_BASE >= PLAT_DATA_LO &&
+                                   RING_BASE + RING_SLOTS * RING_SLOT_BYTES <= PLAT_DATA_HI ? 1 : -1];
 
 static struct {
     int cur;                             /* the slot that holds the loop, -1 none */
@@ -575,8 +576,13 @@ void app_panic(void) { h1_midi(0xB0, 123, 0); }
  *
  * The panel's clock: M-VAVE's firmware runs it at 12 MHz, fm1-base at 60 (about 44 measured). SETUP's SCREEN:
  * AUTO and FAST are 60, SAFE is 12 for a screen that shows noise. (0.3.1's AUTO was 12 on the FM-1s with the
- * newer flash chip, the UC25HQ80: a busy picture then took three times as long to send, 0.3.2.) */
-#ifndef PLAT_HOST
+ * newer flash chip, the UC25HQ80: a busy picture then took three times as long to send, 0.3.2.)
+ *
+ * The SMK-37 (PLAT_SMK37): none of this setup. Its panel keeps fm1-base's bare init, the one its board layer was
+ * checked with on an Elite, until it is known to want the FM-1's register values; SETUP's SCREEN still sets the
+ * clock. */
+#define SCR_SLOW 4u                        /* 12 MHz, M-VAVE's own */
+#if !defined PLAT_HOST && !PLAT_SMK37
 static const uint8_t SCR_SEQ[] = {         /* command, count, the bytes; command 0: wait that many ms */
     0x28, 0, 0x00, 100,                      /* DISPOFF */
     0x11, 0, 0x00, 120,                      /* SLPOUT */
@@ -598,9 +604,6 @@ static const uint8_t SCR_SEQ[] = {         /* command, count, the bytes; command
     0x21, 0,                                 /* INVON */
     0x13, 0,                                 /* NORON */
 };
-#define SCR_SLOW 4u                        /* 12 MHz, M-VAVE's own */
-static int scr_speed = -1;
-
 static void scr_setup(void)
 {
     uint32_t r, i;
@@ -618,6 +621,12 @@ static void scr_setup(void)
     }
     lcd_sync();
 }
+#else
+static void scr_setup(void) {}
+#endif
+
+#ifndef PLAT_HOST
+static int scr_speed = -1;
 
 static void scr_clock(void)                /* SETUP's SCREEN, whenever it changes */
 {
@@ -629,7 +638,6 @@ static void scr_clock(void)                /* SETUP's SCREEN, whenever it change
     fm1_lcd_baud(slow ? SCR_SLOW : LCD_BAUD);
 }
 #else
-static void scr_setup(void) {}
 static void scr_clock(void) {}
 #endif
 

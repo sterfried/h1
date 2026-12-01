@@ -43,7 +43,12 @@ usb_serial = true
 # The M-VAVE panel's own ST7789V settings after the reset (porch, gate voltages, VCOM, supplies, 60 Hz, gammas):
 # newer FM-1s (the FM-1/M-VAVE logo under the screen) show washed-out colours, no reds or a blank screen without
 # them. app.c then sends M-VAVE's own sequence once more, in its order, and slows the panel's clock on those units.
-lcd_panel = true
+# Not set here: fm1-base turns it on for the FM-1 by default and leaves it off on the SMK-37, whose panel keeps the
+# bare init its board layer was checked with (app.c skips its own sequence there too)
+# lcd_panel = true
+# The board: the FM-1. The same app builds for the M-VAVE SMK-37 Elite with FM1B_BOARD=smk37 FM1B_MODEL=elite
+# (fm1-base's board = "smk37", felucca-bsp boards/smk37/): the FM-1's controls on the SMK's buttons and encoders
+# (base/include/plat.h, PLAT_SMK37), all 37 keys, the pads, the faders and the two bank buttons. docs/SMK37.md
 # firmware.json, for firmware hubs (base/docs/FIRMWARE-JSON.md): the build writes it from these
 # the name people see on a listing; name above stays "h1" (file names, id, USB names)
 title = "handy-1 (h1)"

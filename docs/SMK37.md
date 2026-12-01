@@ -1,8 +1,11 @@
 # h1 on the M-VAVE SMK-37 Elite
 
-> **Early.** The first build (FM-1 controls only) has run on one SMK-37 Elite: sound, screen and controls worked.
-> All 37 keys, the pads, the faders and the bank buttons have come since; they pass h1's tests in fm1-base's
-> simulated SMK-37 but are new on a unit. Back up first, and read "Known gaps" before you install.
+This repo targets the **SMK-37 Elite only**. The Pro and the MKE-P37 are the same hardware under other package
+identities, but nothing here is built, tested or released for them; the FM-1 is h1's own.
+
+> **Early.** On one SMK-37 Elite so far: sound, screen, the FM-1's controls and all 37 keys work. The pads as
+> steps, the faders, the bank buttons, the wheels and the pedal pass h1's tests in fm1-base's simulated SMK-37
+> but are new on a unit. Back up first, and read "Known gaps" before you install.
 
 The SMK-37 Pro, Elite and MKE-P37 are built around the FM-1's chip (JieLi AC791N) and the same 1.54" 240 x 240
 panel. felucca-bsp's `boards/smk37/` layer and fm1-base's `smk37-inhouse` branch run fm1-base apps on them with
@@ -12,10 +15,9 @@ loop recorder and step sequencer as on the FM-1.
 ## Building
 
 ```
-FM1B_BOARD=smk37 FM1B_MODEL=elite ./build.sh              # app/build/h1-smk37-elite.fwsc
-FM1B_BOARD=smk37 FM1B_MODEL=pro ./build.sh                # the same firmware as the SMK-37 Pro's (untried)
-FM1B_BOARD=smk37 FM1B_MODEL=elite sh tests/run_tests.sh   # the tests on the simulated SMK-37
-./build.sh                                                # the FM-1, as before (app/fm1.toml's board)
+./build.sh                                # app/build/h1-smk37-elite.fwsc (app/fm1.toml: board = "smk37", model = "elite")
+sh tests/run_tests.sh                     # the tests, on the simulated SMK-37 Elite
+FM1B_BOARD=fm1 sh tests/run_tests.sh      # the FM-1's, kept passing so the port can go back to h1 (not a target here)
 ```
 
 The firmware needs JieLi's toolchain and the AC79 SDK (`JIELI_TOOLCHAIN`, `AC79_SDK`: see `base/README.md` and

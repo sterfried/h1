@@ -282,7 +282,7 @@ static int ring_force;                   /* a loop from OBJ_LOOP: into the ring,
 
 static uint32_t ring_off(int slot) { return RING_BASE + (uint32_t)slot * RING_SLOT_BYTES; }
 static uint32_t ring_pages(uint32_t n) { return (n + RING_PAGE - 1u) & ~(RING_PAGE - 1u); }
-static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static uint32_t ring_rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
 static uint32_t crc32_run(uint32_t c, const uint8_t *p, uint32_t n)   /* c: ~0 to start, ~ of it at the end */
@@ -316,17 +316,17 @@ static uint32_t ring_scan(int slot, uint32_t *at, uint32_t *len, uint32_t *seq)
         return RING_FULL;
     while (o + RING_BODY <= RING_SLOT_BYTES) {
         const uint8_t *h = s + o;
-        m = rd32(h);
+        m = ring_rd32(h);
         if (m == 0xFFFFFFFFu)                        /* no header: the rest erased is room; else a cut-off save */
             return ring_blank(h, RING_SLOT_BYTES - o) ? o : RING_FULL;
-        n = rd32(h + 8);
+        n = ring_rd32(h + 8);
         if ((m != RING_MAGIC && m != RING_DEAD) || n > RING_MAX || o + RING_BODY + ring_pages(n) > RING_SLOT_BYTES)
             return RING_FULL;
-        if (m == RING_MAGIC && n >= 12u && crc32_of(h + RING_BODY, n) == rd32(h + 12)
-            && (*len == 0 || (int32_t)(rd32(h + 4) - *seq) > 0)) {
+        if (m == RING_MAGIC && n >= 12u && crc32_of(h + RING_BODY, n) == ring_rd32(h + 12)
+            && (*len == 0 || (int32_t)(ring_rd32(h + 4) - *seq) > 0)) {
             *at = o;
             *len = n;
-            *seq = rd32(h + 4);
+            *seq = ring_rd32(h + 4);
         }
         o += RING_BODY + ring_pages(n);
     }
@@ -417,8 +417,8 @@ static void ring_step(void)
             ring.fill[ring.to] = ring.to_at + RING_BODY + ring_pages(ring.len);
             if (plat_data_write(off, head, sizeof head) == 0) {
                 const uint8_t *h = plat_data(off);
-                if (h && rd32(h) == RING_MAGIC && rd32(h + 8) == ring.len
-                    && crc32_of(h + RING_BODY, ring.len) == rd32(h + 12)) {
+                if (h && ring_rd32(h) == RING_MAGIC && ring_rd32(h + 8) == ring.len
+                    && crc32_of(h + RING_BODY, ring.len) == ring_rd32(h + 12)) {
                     ring.cur = ring.to;
                     ring.cur_at = ring.to_at;
                     ring.seq++;

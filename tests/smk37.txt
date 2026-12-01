@@ -75,3 +75,22 @@ tap FBANK
 wait 200
 said FADERS LAYERS 4-6
 leds
+# the wheels and the pedal: bend, vibrato, sustain, each out over USB MIDI as a computer records it
+wheel pitch 8191
+wait 100
+wheel pitch 0
+wait 100
+wheel mod 100
+wait 100
+pedal down
+wait 100
+key37 12 down 100
+wait 100
+key37 12 up
+# (held by the pedal: 1.5 s after the key is let go it still sounds, about -42 dB; without it, about -56)
+wait 1500
+peakreset
+wait 200
+expect peak_db_min -48
+pedal up
+wait 200

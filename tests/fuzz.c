@@ -59,14 +59,16 @@ static void blit(int x, int y, int w, int h)
 
 extern uint32_t h1_fuzz_nan;                 /* core/synth.c, in this build: samples that were not numbers */
 
-/* MIDI out (h1_midi_out): every message a well-formed one on MIDI's CHAN (1 when it is ALL), notes and CC 20-23 and 123 only */
+/* MIDI out (h1_midi_out): every message a well-formed one on MIDI's CHAN (1 when it is ALL), notes and CC 20-23 and 123
+ * only; and a bigger panel's wheels and pedal (h1_bend, h1_mod, h1_pedal): pitch bend, CC 1, CC 64 at 0 or 127 */
 static volatile uint32_t midi_outs;
 static void midi_out_check(uint8_t status, uint8_t d1, uint8_t d2)
 {
     int ch = h1_midi_channel(), t = status & 0xF0;
     int ok = d1 < 128 && d2 < 128 && (status & 15) == (ch ? ch - 1 : 0) &&
              ((t == 0x90 && d2 >= 1) || (t == 0x80 && d2 == 0) ||
-              (t == 0xB0 && ((d1 >= 20 && d1 <= 23) || (d1 == 123 && d2 == 0))));
+              (t == 0xB0 && ((d1 >= 20 && d1 <= 23) || (d1 == 123 && d2 == 0) || d1 == 1 ||
+                             (d1 == 64 && (d2 == 0 || d2 == 127)))) || t == 0xE0);
     if (!ok)
         die("a MIDI message out that is not one", status, d1, d2, 0);
     midi_outs++;
@@ -198,7 +200,19 @@ static void poke(int with_sound)
     } else if (r < 88) {                                     /* a slider in the simulator, any value */
         h1_control_set(below(H1_NENC), below(600) - 200);
     } else if (r < 90) {                                     /* a bigger panel (the SMK-37): any of its 37 keys and */
-        int w = below(5);                                    /* past them, a pad, a fader, a bank, in range and out */
+        int w = below(8);                                    /* past them, a pad, a fader, a bank, a wheel, the pedal, */
+        if (w == 5) {                                        /* in range and out */
+            h1_bend(below(20000) - 10000);
+            return;
+        }
+        if (w == 6) {
+            h1_mod(below(300) - 100);
+            return;
+        }
+        if (w == 7) {
+            h1_pedal(below(3) - 1);
+            return;
+        }
         if (w == 0)
             h1_key(H1_KEY_LO - 2 + below(H1_KEY_HI - H1_KEY_LO + 4), below(2));
         else if (w == 1)

@@ -169,15 +169,19 @@ static void usb_news(void)
  *   faders      1..3 the volume of three loop layers (FADER BANK: layers 1-3, 4-6, ... 16), 4 the instrument in hand
  *   KNOB BANK   K1..K4 on the home screen: the instrument's four live knobs, or the FX page's four (its LED lit)
  *   FADER BANK  faders 1..3 to the next three layers (its LED lit off the first three)
+ *   wheels      pitch bend (MIDI's BEND range, 2 when OFF) and vibrato, as over MIDI; the pedal sustains
+ *               (fm1-base reads the pedal's rest at power-on: plug it in first). All three go out over USB MIDI
  * A fader acts once it moves (by two steps, or to an end), so a fader left anywhere changes nothing at power-on
  * or when its bank changes. The pads' lights: dim, the two Cs brighter, a held pad white. */
 #define PAD_NOTE(p) ((p) >= 8u ? (int)(p) - 8 : (int)(p) + 8)   /* plat.h: pads 0..7 the top row, 8..15 the bottom */
 #define FADER_SETTLE_MS 800u                     /* the analog scan's first readings come in before this */
+#define BEND_DEAD 256                            /* of 8192: the pitch wheel's rest, a little either side */
+#define BEND_STEP 32                             /* a move smaller than this is noise (out of 8192) */
 #define PAD_DIM 0x000C10u
 #define PAD_ROOT 0x00303Cu
 #define PAD_HELD 0xFFFFFFu
 static uint32_t pads_was, pad_rgb_was[NPADS];
-static int fader_was[4] = {-1, -1, -1, -1}, fbank_was;
+static int fader_was[4] = {-1, -1, -1, -1}, fbank_was, bend_was, mod_was = -1, pedal_was;
 
 static void smk_input(uint32_t btn, uint32_t btn_was_)
 {
@@ -208,14 +212,36 @@ static void smk_input(uint32_t btn, uint32_t btn_was_)
         for (i = 0; i < 3; i++)
             fader_was[i] = -1;
     }
-    for (i = 0; i < 4 && plat_ms() >= FADER_SETTLE_MS; i++) {
-        int v = plat_fader(i), d = v - fader_was[i];
-        if (fader_was[i] < 0)
-            fader_was[i] = v;
-        else if (d >= 2 || d <= -2 || (d && (v == 0 || v == 127))) {
-            fader_was[i] = v;
-            h1_fader(i, v);
-            told |= i < 3;                       /* (fader 4 is the instrument's volume: the ring, as EDIT + SELECT) */
+    if (plat_ms() >= FADER_SETTLE_MS) {
+        int b = plat_wheel(PLAT_WHEEL_PITCH), m = plat_wheel(PLAT_WHEEL_MOD), pd = plat_pedal(), d;
+        for (i = 0; i < 4; i++) {
+            int v = plat_fader(i);
+            d = v - fader_was[i];
+            if (fader_was[i] < 0)
+                fader_was[i] = v;
+            else if (d >= 2 || d <= -2 || (d && (v == 0 || v == 127))) {
+                fader_was[i] = v;
+                h1_fader(i, v);
+                told |= i < 3;                   /* (fader 4 is the instrument's volume: the ring, as EDIT + SELECT) */
+            }
+        }
+        if (b > -BEND_DEAD && b < BEND_DEAD)     /* the pitch wheel: back at rest is exactly none */
+            b = 0;
+        d = b - bend_was;
+        if (d >= BEND_STEP || d <= -BEND_STEP || (d && (b == 0 || b == 8191 || b == -8192))) {
+            bend_was = b;
+            h1_bend(b);
+        }
+        d = m - mod_was;                         /* the mod wheel as a fader: it acts once it moves */
+        if (mod_was < 0)
+            mod_was = m;
+        else if (d >= 2 || d <= -2 || (d && (m == 0 || m == 127))) {
+            mod_was = m;
+            h1_mod(m);
+        }
+        if (pd != pedal_was) {
+            pedal_was = pd;
+            h1_pedal(pd);
         }
     }
     if (told && ann_on())

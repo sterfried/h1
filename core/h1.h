@@ -34,6 +34,10 @@ void h1_fader(int fader, int value);             /* 0..127: faders 0..2 the volu
 void h1_knob_bank(void);                         /* K1..K4 on the home screen: the live knobs <-> the FX page */
 void h1_fader_bank(void);                        /* faders 1..3 to the next three layers, round */
 int h1_banks(void);                              /* bit 0: K1..K4 on FX; bits 1..: the fader bank */
+void h1_bend(int value);                         /* the panel's pitch wheel, -8192..8191: over MIDI's BEND range (2 when
+                                                  * it is OFF: that setting is for MIDI in), and out as pitch bend */
+void h1_mod(int value);                          /* the panel's mod wheel, 0..127: vibrato, as CC 1; out as CC 1 */
+void h1_pedal(int down);                         /* the panel's sustain pedal; out as CC 64 */
 void h1_button(int btn, int down);
 void h1_encoder(int enc, int detents);           /* + = clockwise */
 void h1_midi(uint8_t status, uint8_t d1, uint8_t d2);   /* MIDI in: notes with their velocity, CC 20-23 the

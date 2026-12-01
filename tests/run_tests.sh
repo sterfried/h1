@@ -23,10 +23,11 @@ echo "simulator: $sim"
 if [ "${board:-fm1}" = smk37 ]; then
     "$sim" tests/smk37.txt "$out"
     # (the pads: C3 at 110 and G#3 at 64, their hits' velocities)
-    for n in "90 30" "90 34" "90 50" "90 54" "90 35" "90 30 6E" "90 38 40"; do
+    # (the wheels: full bend up, back to rest, the mod wheel at 100; the pedal down and up)
+    for n in "90 30" "90 34" "90 50" "90 54" "90 35" "90 30 6E" "90 38 40" "E0 7F 7F" "E0 00 40" "B0 01 64" "B0 40 7F" "B0 40 00"; do
         grep -q ": $n " "$out/midi_out.txt" || { echo "FAIL smk37: no note-on $n in midi_out.txt"; exit 1; }
     done
-    echo "smk37: C3, E3, G#5, C6 and F3 play; the pads, KNOB BANK, the faders and FADER BANK"
+    echo "smk37: C3, E3, G#5, C6 and F3 play; the pads, KNOB BANK, the faders and FADER BANK, the wheels and the pedal"
 fi
 # USB host: OCT- and OCT+ held, a keyboard plugged in and played, unplugged, and back to the computer
 "$sim" tests/usbhost.txt "$out"

@@ -1201,6 +1201,29 @@ SMALL void h1_fader(int f, int value)
     mark_dirty();
 }
 
+/* The panel's own wheels and pedal: what MIDI in's pitch bend, CC 1 and CC 64 do, without the MIDI page's BEND,
+ * WHEEL and PEDAL (they say whether MIDI in may; the panel's always may), and sent out as those, as the knobs send
+ * CC 20-23, so a computer records them with the notes */
+SMALL void h1_bend(int v)
+{
+    v = iclamp(v, -8192, 8191);
+    eng_bend = (f32)v * (opt[OPT_BEND] == 2 ? 12.0f : 2.0f) * (1.0f / 8192.0f);
+    eng_mout3(0xE0u, (uint8_t)((v + 8192) & 127), (uint8_t)((v + 8192) >> 7));
+}
+
+SMALL void h1_mod(int v)
+{
+    v = iclamp(v, 0, 127);
+    eng_wheel = (f32)v * (1.0f / 127.0f);
+    eng_mout3(0xB0u, 1u, (uint8_t)v);
+}
+
+SMALL void h1_pedal(int down)
+{
+    eng_post(EV_SUSTAIN, down != 0);
+    eng_mout3(0xB0u, 64u, down ? 127u : 0u);
+}
+
 SMALL void h1_pad(int pad, int down, int vel)
 {
     if (pad < 0 || pad >= H1_NPADS)

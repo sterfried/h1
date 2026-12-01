@@ -70,18 +70,22 @@ The FM-1's controls, on the SMK-37 (fm1-base `include/plat.h`, `PLAT_SMK37`). Ev
 | Faders 1-3 | The volume of three loop layers, numbered as in the layer view (hold SEQ PLAY): 1-3 at first. The same volume as holding a layer's key and turning SELECT |
 | Fader 4 | The volume of the instrument in hand, as holding PARA (EDIT) and turning K5 (MASTER) |
 | FADER BANK | Faders 1-3 to the next three layers: 4-6, 7-9, 10-12, 13-15, 16, then 1-3 again. Its LED is lit off 1-3 |
+| Pitch wheel | Bends the sound over the MIDI page's BEND range: 2 semitones, or 12 when BEND is 12. (BEND OFF only stops pitch bend from MIDI in; the wheel always bends) |
+| Mod wheel | Vibrato, as CC 1 over MIDI does |
+| Sustain pedal | Sustains. Either kind of pedal works: plug it in before switching on, as the rest position is read then |
 
 A fader does nothing until it moves, so faders left anywhere change nothing at power-on or when the bank changes;
 when it moves, the volume goes to where it stands. A layer that holds nothing says `EMPTY`, and with LAYERS off
 faders 1-3 say `LAYERS OFF`. KNOB BANK and the fader bank are not saved: every start is on the live knobs and
-layers 1-3. With a screen reader on, the banks and the layers' volumes are said as they change.
+layers 1-3. With a screen reader on, the banks and the layers' volumes are said as they change. The wheels and the
+pedal go out over USB MIDI (pitch bend, CC 1, CC 64) as the knobs' CC 20-23 do, so a computer records them.
 
 ## Known gaps
 
 - **No key LEDs.** The SMK has none, so the step pattern and the scale are not shown on the keys.
 - **The keys play at a fixed velocity** (PLAY's KEY VEL), as on the FM-1, though the SMK's keys sense it. The
   pads use theirs.
-- **Not used yet:** the pitch and mod wheels, the pedal, pad pressure, < and >.
+- **Not used yet:** pad pressure, < and >.
 - **The panel** gets fm1-base's bare setup, not the FM-1's M-VAVE register values (`app.c`), as the board layer
   was checked with. SETUP's SCREEN still changes its clock.
 - **Storage:** the settings are at the SMK's settings pair (`PLAT_GLOB`, 0xEB000) instead of the FM-1's 0xFC000

@@ -8,24 +8,34 @@ set -eu
 cd "$(dirname "$0")/.."
 ./build.sh --host
 out=app/build/host
-"$out/h1_host" tests/basic.txt "$out"
+# the simulator's name follows the board (base/tools/build.py board_suffix): h1_host on the FM-1,
+# h1-smk37[-elite|-mke]_host on the SMK-37 (app/fm1.toml board / model, or FM1B_BOARD / FM1B_MODEL)
+board=${FM1B_BOARD:-$(sed -n 's/^board *= *"\([a-z0-9]*\)".*/\1/p' app/fm1.toml)}
+model=${FM1B_MODEL:-$(sed -n 's/^model *= *"\([a-z]*\)".*/\1/p' app/fm1.toml)}
+case "${board:-fm1}" in
+    fm1) sim="$out/h1_host" ;;
+    smk37) case "$model" in pro) sim="$out/h1-smk37_host" ;; *) sim="$out/h1-smk37-${model}_host" ;; esac ;;
+    *) echo "run_tests: unknown board $board" >&2; exit 1 ;;
+esac
+echo "simulator: $sim"
+"$sim" tests/basic.txt "$out"
 # USB host: OCT- and OCT+ held, a keyboard plugged in and played, unplugged, and back to the computer
-"$out/h1_host" tests/usbhost.txt "$out"
+"$sim" tests/usbhost.txt "$out"
 # the loop kept through a power-off while it plays (#39), and one cut off in the middle of its save
-"$out/h1_host" tests/looppower.txt "$out"
+"$sim" tests/looppower.txt "$out"
 # the loop out to a computer (0.3.1): the frames read back into a .mid, checked note for note
 rm -f "$out/export.syx"
-"$out/h1_host" tests/export.txt "$out"
+"$sim" tests/export.txt "$out"
 python3 tools/h1_loop_mid.py "$out/export.syx" "$out/export.mid" > "$out/export.txt"
 cat "$out/export.txt"
 grep -q "h1 loop: 51 notes, 3 tracks" "$out/export.txt"
 # stems (USB audio's channels 3..10): three layers and the instrument in hand, each on its own pair, adding up to the master
-"$out/h1_host" tests/stems.txt "$out"
+"$sim" tests/stems.txt "$out"
 python3 tools/h1_stems.py "$out/stems.wav" --check
 # (that build has the second core, as the firmware does: the simulator runs its jobs at once, in order)
 # and the build without it: the same script
 FM1B_CPU2=0 ./build.sh --host
-"$out/h1_host" tests/basic.txt "$out"
+"$sim" tests/basic.txt "$out"
 ./build.sh --host
 mkdir -p build
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \

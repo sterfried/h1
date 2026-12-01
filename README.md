@@ -1,4 +1,18 @@
-# h1 (or handy-1)
+# h1 for the M-VAVE SMK-37 Elite
+
+> **An unofficial port of [h1](https://github.com/jakehandy/h1) by Jake Handy to the M-VAVE SMK-37 Elite, and
+> for the SMK-37 Elite only.** The FM-1, the SMK-37 Pro and the MKE-P37 are not supported by this repo: for the
+> FM-1, use [h1 itself](https://github.com/jakehandy/h1). Everything h1 does is here, with the FM-1's controls on
+> the Elite's buttons and encoders, all 37 keys, the pads as the step sequencer's steps, faders for the loop's
+> layers, and the wheels and pedal.
+>
+> **Start with [docs/SMK37.md](docs/SMK37.md):** building, installing, the controls and what is not done yet.
+> The rest of this README is h1's own, written for the FM-1: the instruments, pages and hotkeys are the same here,
+> under the Elite's button names in docs/SMK37.md, but its install steps and The Firmware Hub links are h1's, for
+> the FM-1. This port is not on The Firmware Hub. Its package identity is `SMK-37 Elite_4`, h1's own is `FM-1_481`.
+> h1 is MIT-licensed; so is this port.
+
+## h1 (or handy-1)
 
 Custom firmware for the M-VAVE FM-1. Sixteen instruments with dynamic visuals. Eight algorithms 
 and four live knobs, plus a loop recorder, a step sequencer, an arpeggiator and a metronome. 
@@ -126,7 +140,9 @@ That is what the backup is for.
 
 ## Compatibility
 
-- **M-VAVE FM-1 only.** Not the SMK-37.
+- **M-VAVE FM-1.** The **SMK-37 Elite** has its own build (`FM1B_BOARD=smk37 FM1B_MODEL=elite ./build.sh`), with
+  the FM-1's controls on its buttons and encoders and its pads, faders and all 37 keys: see
+  [docs/SMK37.md](docs/SMK37.md).
 - **Both flash chips.** h1 saves and updates on the original Puya P25Q80 (JEDEC ID `0x856014`)
   and on the UC25HQ80 (`0xB36014`) fitted to units sold since autumn 2026.
 - USB audio out (the mix and four stems) and USB MIDI in and out, or USB host for a keyboard. MIDI in over the TRS jack too. No MIDI out over TRS, and

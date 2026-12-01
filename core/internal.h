@@ -223,6 +223,8 @@ typedef struct Vis {
     f32 last_pitch;              /* of the newest note */
     uint32_t hand;               /* the note-ons of those that were played: the keys, MIDI in, the arpeggiator */
     f32 hand_pitch;              /* (what is hidden in a picture answers to these, not to a loop going round) */
+    f32 key_lo, key_hi;          /* the panel's lowest and highest keys' notes at the middle octave: F3, G5 on the
+                                  * FM-1 (h1_panel_keys: C3, C6 on the SMK-37), for a picture laid out by the keyboard */
     const f32 *scope;            /* the last SCOPE_N mono samples, scope_pos = the oldest */
     int scope_pos;
     uint32_t *rng;

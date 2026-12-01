@@ -116,6 +116,13 @@ static uint32_t vrng = 0x9E3779B9u;
 static f32 name_t = 0.0f;                        /* seconds since the instrument came up */
 static f32 page_t = 9.0f;                        /* seconds since the page opened */
 static f32 knob_touch[4] = {9.0f, 9.0f, 9.0f, 9.0f};
+/* a bigger panel's extras (the SMK-37: h1_knob_bank, h1_fader_bank, h1_fader, h1_pad; never on the FM-1). Not saved:
+ * every start is on the live knobs and faders 1-3 on layers 1-3 */
+static int kbank;                                /* 1: on the home screen, K1..K4 are the FX page's four */
+static int fbank;                                /* faders 1..3 are layers 3 * fbank + 1 .. + 3 */
+static f32 fx_touch[4] = {9.0f, 9.0f, 9.0f, 9.0f};   /* the FX strip's, as knob_touch */
+static uint8_t pad_note[H1_NPADS], pad_down[H1_NPADS];
+static int8_t panel_lo = 0, panel_hi = H1_NKEYS - 1;   /* h1_panel_keys: the keys the panel has (the FM-1's 27) */
 static int active_col = 0;
 static f32 col_v[4], col_vv[4];                  /* the gauges, eased */
 static char toast_s[24];
@@ -145,8 +152,8 @@ static SeqInfo seq;                              /* the sequencer, as of this fr
 static int seq_write_was;
 static int layer_rec_was, layers_n;              /* a take going into a layer, and how many layers there are */
 static uint32_t enc_ms[H1_NENC];
-static uint8_t key_note[H1_NKEYS];
-static uint8_t key_down[H1_NKEYS];
+static uint8_t key_note[H1_KEY_HI - H1_KEY_LO];   /* by key - H1_KEY_LO */
+static uint8_t key_down[H1_KEY_HI - H1_KEY_LO];
 static uint32_t btn_held;
 static uint32_t btn_ms[H1_NBTN];
 static uint8_t btn_fired[H1_NBTN];
@@ -529,21 +536,22 @@ static APART void draw_layview(void)
 
 SMALL void h1_key(int key, int down)
 {
-    if (key < 0 || key >= H1_NKEYS)
+    int i = key - H1_KEY_LO;
+    if (key < H1_KEY_LO || key >= H1_KEY_HI)
         return;
-    if ((down || !key_down[key]) && layview_key(key, down))
+    if ((down || !key_down[i]) && layview_key(key, down))
         return;
     if (down) {
         int note = scale_snap(53 + key + 12 * st.octave) + opt[OPT_TRANS] - TRANS_MID;
-        if (key_down[key])
+        if (key_down[i])
             return;
         note = iclamp(note, 0, 127);
-        key_down[key] = 1;
-        key_note[key] = (uint8_t)note;
+        key_down[i] = 1;
+        key_note[i] = (uint8_t)note;
         eng_post_note(1, note, KEYVEL[opt[OPT_KEYVEL]], 0);   /* (PLAY's KEY VEL: 127 unless set) */
-    } else if (key_down[key]) {
-        key_down[key] = 0;
-        eng_post(EV_NOTE_OFF, key_note[key]);
+    } else if (key_down[i]) {
+        key_down[i] = 0;
+        eng_post(EV_NOTE_OFF, key_note[i]);
     }
 }
 
@@ -956,37 +964,48 @@ static APART void fx_all(void)
             st.ip[k].fx[j] = st.ip[st.inst].fx[j];
 }
 
-static APART void set_param(int i, int v)
+static APART void set_param_on(int pg, int i, int v)   /* a page's column i, from that page or not (KNOB BANK) */
 {
-    const ParamDef *p = page_param(page, i);
-    uint8_t *q = page_value(page, i);
+    const ParamDef *p = page_param(pg, i);
+    uint8_t *q = page_value(pg, i);
     v = iclamp(v, p->min, p->max);
     active_col = i;
     if (v == *q)
         return;
-    if (page == PG_SEQ && i == 0) {
+    if (pg == PG_SEQ && i == 0) {
         set_seq_mode(v);
         return;
     }
-    if (page == PG_MIDI && i == OPT_CHAN)
+    if (pg == PG_MIDI && i == OPT_CHAN)
         eng_mout3(0xB0u, 123u, 0u);              /* (what was sent on the old channel is let go there) */
     *q = (uint8_t)v;
-    if (page == PG_KEYS && i == 3 && v != 1)
+    if (pg == PG_KEYS && i == 3 && v != 1)
         eng_post(EV_UNLATCH, 0);
-    if (page == PG_FX && opt[OPT_FX])            /* FX ALL: every instrument's FX the same, so a change of */
+    if (pg == PG_FX && opt[OPT_FX])              /* FX ALL: every instrument's FX the same, so a change of */
         fx_all();                                /* instrument (or a layer of another) keeps the sound's FX */
-    if (page == PG_MIDI || page == PG_SETUP || page == PG_PLAY) {
+    if (pg == PG_MIDI || pg == PG_SETUP || pg == PG_PLAY) {
         opt_pack();
-        if (page == PG_PLAY && i == 0 && v)
+        if (pg == PG_PLAY && i == 0 && v)
             fx_all();
-        if (page == PG_MIDI && i == OPT_PEDAL && !v)
+        if (pg == PG_MIDI && i == OPT_PEDAL && !v)
             eng_post(EV_SUSTAIN, 0);             /* (a pedal down when it was switched off lets go) */
-        if (page == PG_MIDI && i == OPT_BEND && !v)
+        if (pg == PG_MIDI && i == OPT_BEND && !v)
             eng_bend = 0.0f;
-        if (page == PG_MIDI && i == OPT_WHEEL && !v)
+        if (pg == PG_MIDI && i == OPT_WHEEL && !v)
             eng_wheel = 0.0f;
     }
     mark_dirty();
+}
+static void set_param(int i, int v) { set_param_on(page, i, v); }
+
+/* the page whose column K1..K4 turn: the page open, or FX on the home screen with KNOB BANK's FX bank */
+static int knob_page(void) { return page == PG_HOME && kbank ? PG_FX : page; }
+
+/* a column's step for a detent: one for a short list, accelerated otherwise */
+static int col_step(int pg, int i, int d)
+{
+    const ParamDef *p = page_param(pg, i);
+    return p->kind == PK_ENUM || (p->kind == PK_INT && p->max - p->min < 16) ? d : accel(H1_ENC_K1 + i, d);
 }
 
 static int step_cursor_live(void) { return page == PG_HOME && seq.mode == SEQ_STEP && seq.write; }
@@ -1016,13 +1035,13 @@ SMALL void h1_encoder(int enc, int d)
             goto_page(page + (d > 0 ? 1 : -1));
         break;
     default: {
-        int i = enc - H1_ENC_K1;
-        if (page == PG_HOME)
+        int i = enc - H1_ENC_K1, pg = knob_page();
+        if (pg == PG_HOME)
             set_knob(i, KNOBS_NOW(st.inst)[i] + accel(enc, d));
         else {
-            const ParamDef *p = page_param(page, i);
-            int step = p->kind == PK_ENUM || (p->kind == PK_INT && p->max - p->min < 16) ? d : accel(enc, d);
-            set_param(i, *page_value(page, i) + step);
+            set_param_on(pg, i, *page_value(pg, i) + col_step(pg, i, d));
+            if (pg != page)                      /* (KNOB BANK: the FX strip shows where it went) */
+                fx_touch[i] = 0.0f;
         }
         break;
     }
@@ -1064,14 +1083,14 @@ SMALL int h1_control(int enc, int *lo, int *hi, const char **name, const char **
         }
         break;
     default: {
-        int i = enc - H1_ENC_K1;
-        if (page == PG_HOME) {
+        int i = enc - H1_ENC_K1, pg = knob_page();
+        if (pg == PG_HOME) {
             v = KNOBS_NOW(st.inst)[i]; b = 100; nm = insts[st.inst]->knob[i];
             put_i(d, v);
         } else {
-            const ParamDef *p = page_param(page, i);
-            v = *page_value(page, i); a = p->min; b = p->max; nm = p->name;
-            value_text(page, i, d);
+            const ParamDef *p = page_param(pg, i);
+            v = *page_value(pg, i); a = p->min; b = p->max; nm = p->name;
+            value_text(pg, i, d);
         }
         break;
     }
@@ -1112,12 +1131,177 @@ SMALL void h1_control_set(int enc, int v)
             goto_page(iclamp(v, 1, NPAGE - 1));
         break;
     default:
-        if (page == PG_HOME) {
+        if (knob_page() == PG_HOME) {
             if (iclamp(v, 0, 100) != KNOBS_NOW(st.inst)[enc - H1_ENC_K1])
                 set_knob(enc - H1_ENC_K1, v);
         } else
-            set_param(enc - H1_ENC_K1, v);
+            set_param_on(knob_page(), enc - H1_ENC_K1, v);
         break;
+    }
+}
+
+/* ---- a bigger panel's extras (the SMK-37's pads, faders, KNOB BANK and FADER BANK) --------------- */
+SMALL void h1_knob_bank(void)
+{
+    int i;
+    kbank ^= 1;
+    for (i = 0; i < 4; i++)                      /* (the strip now in charge comes up for a moment) */
+        if (kbank)
+            fx_touch[i] = 0.0f;
+        else
+            knob_touch[i] = 0.0f;
+    if (kbank)
+        toast("KNOBS FX", 0, 0, 0, -1);
+    else
+        toast("KNOBS ", 0, 0, insts[st.inst]->name, -1);
+}
+
+#define FBANKS ((NLAYER + 2) / 3)               /* layers 1-3, 4-6, ... 16 */
+SMALL void h1_fader_bank(void)
+{
+    int lo, hi;
+    fbank = (fbank + 1) % FBANKS;
+    lo = 3 * fbank + 1;
+    hi = lo + 2 < NLAYER ? lo + 2 : NLAYER;
+    if (lo == hi)
+        toast("FADERS LAYER ", lo, 1, 0, -1);
+    else {
+        toast("FADERS LAYERS ", lo, 1, "-", -1);
+        put_i(toast_s + 16 + (lo >= 10), hi);     /* (after "FADERS LAYERS ", lo and "-") */
+    }
+}
+
+int h1_banks(void) { return kbank | fbank << 1; }
+
+SMALL void h1_fader(int f, int value)
+{
+    int v = iclamp((value * 100 + 63) / 127, 0, 100), lay;
+    Layer *l;
+    if (f == 3) {                                /* the instrument in hand: its volume, as EDIT + SELECT */
+        if (v != INST_VOL(st.inst))
+            set_inst_vol(v);
+        return;
+    }
+    if (f < 0 || f > 2)
+        return;
+    lay = 3 * fbank + f;
+    if (lay >= NLAYER)
+        return;
+    l = &st.layer[lay];
+    if (st.seq[6] != 1) {                        /* (LAYERS off: no layers to turn) */
+        toast("LAYERS OFF", 0, 0, 0, -1);
+        return;
+    }
+    toast("LAYER ", lay + 1, 1, 0, -1);
+    if (!l->part) {
+        put_s(toast_s + 7 + (lay >= 9), " EMPTY");
+        return;
+    }
+    l->rsv[0] = (uint8_t)(100 - v);              /* (how far it is turned down: the layer view's own) */
+    put_i(put_s(toast_s + 7 + (lay >= 9), " VOL "), v);
+    mark_dirty();
+}
+
+/* The panel's own wheels and pedal: what MIDI in's pitch bend, CC 1 and CC 64 do, without the MIDI page's BEND,
+ * WHEEL and PEDAL (they say whether MIDI in may; the panel's always may), and sent out as those, as the knobs send
+ * CC 20-23, so a computer records them with the notes */
+SMALL void h1_bend(int v)
+{
+    v = iclamp(v, -8192, 8191);
+    eng_bend = (f32)v * (opt[OPT_BEND] == 2 ? 12.0f : 2.0f) * (1.0f / 8192.0f);
+    eng_mout3(0xE0u, (uint8_t)((v + 8192) & 127), (uint8_t)((v + 8192) >> 7));
+}
+
+SMALL void h1_mod(int v)
+{
+    v = iclamp(v, 0, 127);
+    eng_wheel = (f32)v * (1.0f / 127.0f);
+    eng_mout3(0xB0u, 1u, (uint8_t)v);
+}
+
+SMALL void h1_pedal(int down)
+{
+    eng_post(EV_SUSTAIN, down != 0);
+    eng_mout3(0xB0u, 64u, down ? 127u : 0u);
+}
+
+/* The pads, in reading order (0..7 the top row, 8..15 the bottom), are the FM-1's 16 white keys as tiles wherever
+ * h1 uses them so: the layer view's layers while PLAY is held, and in STEP mode the pattern's steps (as the white keys
+ * show it: one a pad up to 16 steps, two up to 32, four up to 64). A pad there moves the step cursor to its step,
+ * turning step writing on: the keys then write it, EDIT leaves it a rest, as at any cursor. Elsewhere (LOOP mode) a
+ * pad plays a note: C3 + its place (the bottom row C..G, the top G#..D#, a drum kit's octave), at its velocity. */
+static APART void pad_step(int t)
+{
+    int n = seq.nsteps, per = (n + 15) / 16, s = t * per;
+    if (n <= 0 || s >= n)                        /* (a pattern shorter than 16 steps: the pads past it are not steps) */
+        return;
+    if (!seq.write) {
+        eng_post(EV_REC, 0);                     /* (step writing on: REC's own toggle in STEP mode) */
+        seq.write = 1;                           /* (until the engine says so itself) */
+    }
+    eng_post(EV_STEP_MOVE, s - seq.cursor + 128);   /* (there, and heard, as SELECT moves it) */
+    seq.cursor = s;
+}
+
+SMALL int h1_pad_tiles(uint32_t *lit)
+{
+    uint32_t m = 0;
+    int t, n = H1_NPADS;
+    if (lv_play) {
+        if (layview_on())
+            m = layview_leds();
+    } else if (st.seq[0] == SEQ_STEP) {
+        if (!eng_seq_leds(&m, 1, fractf(tsec * 2.2f) < 0.6f))
+            m = 0;
+        t = (seq.nsteps + 15) / 16;              /* steps a pad */
+        n = t ? imin(H1_NPADS, (seq.nsteps + t - 1) / t) : 0;
+    } else
+        return 0;
+    *lit = 0;
+    for (t = 0; t < H1_NPADS; t++)
+        if (m >> WHITE_KEY[t] & 1u)
+            *lit |= 1u << t;
+    return n;
+}
+
+SMALL void h1_panel_keys(int lo, int hi)
+{
+    lo = iclamp(lo, H1_KEY_LO, H1_KEY_HI - 1);
+    hi = iclamp(hi, lo, H1_KEY_HI - 1);
+    panel_lo = (int8_t)lo;
+    panel_hi = (int8_t)hi;
+}
+
+SMALL void h1_page_step(int d)                  /* < and >: the pages in SELECT's order, round; from HOME the first or the last */
+{
+    if (!d)
+        return;
+    goto_page(page == PG_HOME ? (d > 0 ? 1 : NPAGE - 1) : page + (d > 0 ? 1 : -1));
+}
+
+SMALL void h1_pad(int pad, int down, int vel)
+{
+    if (pad < 0 || pad >= H1_NPADS)
+        return;
+    if (lv_play) {                               /* the layer view: the pad is its white key */
+        h1_key(WHITE_KEY[pad], down);
+        return;
+    }
+    if (st.seq[0] == SEQ_STEP) {
+        if (down)
+            pad_step(pad);
+        return;
+    }
+    if (down) {
+        int note = iclamp(48 + (pad >= 8 ? pad - 8 : pad + 8) + 12 * st.octave + opt[OPT_TRANS] - TRANS_MID, 0, 127);
+        if (pad_down[pad])
+            eng_post(EV_NOTE_OFF, pad_note[pad]);     /* (struck again before it was let go: once more) */
+        pad_down[pad] = 1;
+        pad_note[pad] = (uint8_t)note;
+        eng_post_note(1, note, iclamp(vel, 1, 127), 0);
+    } else if (pad_down[pad]) {
+        pad_down[pad] = 0;
+        eng_post(EV_NOTE_OFF, pad_note[pad]);
     }
 }
 
@@ -1181,6 +1365,25 @@ static void draw_hud(void)
 {
     const InstDef *in = insts[st.inst];
     int i;
+    if (kbank) {                                 /* KNOB BANK's FX bank: the FX page's four, as the knobs' strip */
+        for (i = 0; i < 4; i++) {
+            const ParamDef *p = page_param(PG_FX, i);
+            f32 a = st.hud ? 0.9f : 1.0f - smooth01((fx_touch[i] - 0.9f) / 0.5f);
+            f32 x0 = 8.0f + (f32)i * 58.0f, w = 50.0f;
+            f32 v = p->max > p->min ? (f32)(*page_value(PG_FX, i) - p->min) / (f32)(p->max - p->min) : 0.0f;
+            if (a <= 0.01f)
+                continue;
+            g_mode(G_PAINT);
+            g_rect(x0 - 4.0f, 0.0f, w + 8.0f, 30.0f, 0.0f);
+            g_mode(G_MAX);
+            g_dim(a);
+            g_line(x0, 7.0f, x0 + w, 7.0f, 2.0f, 0.3f);
+            g_line(x0, 7.0f, x0 + w * v, 7.0f, 4.0f, 1.0f);
+            fit_text(x0 + w * 0.5f, 15.0f, p->name, 10.0f, w, 1.0f);
+            g_dim(1.0f);
+        }
+        return;
+    }
     for (i = 0; i < 4; i++) {
         f32 a = st.hud ? 0.9f : 1.0f - smooth01((knob_touch[i] - 0.9f) / 0.5f);
         f32 x0 = 8.0f + (f32)i * 58.0f, w = 50.0f, v = vk[i];
@@ -1476,9 +1679,12 @@ void ui_frame(uint32_t now_ms)
         spring(&vk[i], &vkv[i], vis.k[i], 32.0f, dt);
         vis.k[i] = sat(vk[i]);
         knob_touch[i] += dt;
+        fx_touch[i] += dt;
     }
     vis.t = tsec;
     vis.dt = dt;
+    vis.key_lo = (f32)(53 + panel_lo);
+    vis.key_hi = (f32)(53 + panel_hi);
     vis.rng = &vrng;
     vis.algo = st.ip[st.inst].algo;
     vis.algo_t = sat(vis.algo_t + dt / 0.4f);
